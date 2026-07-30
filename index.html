@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pressione & Battiti</title>
+<meta name="description" content="Diario personale di pressione arteriosa e battiti cardiaci">
+
+<!-- Home screen / PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0F1229">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pressione">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="favicon-32.png" type="image/png">
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+<!-- Libraries (charts + PDF export) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <svg class="header__pulse" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,33 L32,33 L44,17 L56,49 L68,7 L80,41 L92,33 L400,33" />
+    </svg>
+    <div class="header__row">
+      <div>
+        <p class="header__eyebrow">Ciao Anna</p>
+        <h1 class="header__title">Il tuo diario vitale</h1>
+      </div>
+      <button class="iconbtn" id="btn-export" title="Esporta report PDF" aria-label="Esporta report PDF">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17.5V19a2 2 0 002 2h12a2 2 0 002-2v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- DASHBOARD -->
+    <section class="view" id="view-dashboard" data-view>
+      <div class="cards-row">
+        <article class="vital-card" id="card-bp">
+          <p class="vital-card__label">Pressione — ultima misurazione</p>
+          <p class="vital-card__value"><span id="dash-sys">--</span><span class="vital-card__slash">/</span><span id="dash-dia">--</span> <span class="vital-card__unit">mmHg</span></p>
+          <p class="vital-card__status" id="dash-bp-status">Nessun dato ancora</p>
+        </article>
+        <article class="vital-card" id="card-hr">
+          <p class="vital-card__label">Battiti — ultima misurazione</p>
+          <p class="vital-card__value"><span id="dash-hr">--</span> <span class="vital-card__unit">bpm</span></p>
+          <p class="vital-card__status" id="dash-hr-status">Nessun dato ancora</p>
+        </article>
+      </div>
+
+      <div class="panel">
+        <p class="panel__title">Media ultimi 7 giorni</p>
+        <div class="avg-row">
+          <div><span class="avg-row__num" id="avg-bp">--/--</span><span class="avg-row__unit">mmHg</span></div>
+          <div><span class="avg-row__num" id="avg-hr">--</span><span class="avg-row__unit">bpm</span></div>
+        </div>
+        <p class="panel__hint" id="dash-count-hint">Ancora nessuna misurazione registrata.</p>
+      </div>
+
+      <p class="disclaimer">I range colorati sono indicativi (linee guida generali), non sostituiscono una valutazione medica. Consulta il tuo medico per l'interpretazione dei valori.</p>
+
+      <div class="panel">
+        <p class="panel__title">Ultime misurazioni</p>
+        <ul class="entry-list" id="recent-list"></ul>
+      </div>
+    </section>
+
+    <!-- CALENDARIO -->
+    <section class="view" id="view-calendar" data-view hidden>
+      <div class="cal-nav">
+        <button class="iconbtn" id="cal-prev" aria-label="Mese precedente">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p class="cal-nav__label" id="cal-label">—</p>
+        <button class="iconbtn" id="cal-next" aria-label="Mese successivo">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="cal-weekdays">
+        <span>L</span><span>M</span><span>M</span><span>G</span><span>V</span><span>S</span><span>D</span>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+
+      <div class="panel" id="cal-day-panel" hidden>
+        <p class="panel__title" id="cal-day-title">—</p>
+        <ul class="entry-list" id="cal-day-list"></ul>
+      </div>
+    </section>
+
+    <!-- BATTITI -->
+    <section class="view" id="view-heart" data-view hidden>
+      <article class="vital-card vital-card--wide" id="card-hr-big">
+        <p class="vital-card__label">Ultima rilevazione battiti</p>
+        <p class="vital-card__value vital-card__value--big"><span id="heart-latest">--</span> <span class="vital-card__unit">bpm</span></p>
+        <p class="vital-card__status" id="heart-latest-status">Nessun dato ancora</p>
+      </article>
+      <div class="panel">
+        <p class="panel__title">Storico battiti</p>
+        <ul class="entry-list" id="heart-list"></ul>
+      </div>
+    </section>
+
+    <!-- GRAFICI -->
+    <section class="view" id="view-charts" data-view hidden>
+      <div class="segmented" id="range-toggle">
+        <button class="segmented__btn is-active" data-range="7">7 giorni</button>
+        <button class="segmented__btn" data-range="30">30 giorni</button>
+        <button class="segmented__btn" data-range="all">Tutto</button>
+      </div>
+      <div class="panel">
+        <p class="panel__title">Andamento pressione</p>
+        <div class="chart-wrap"><canvas id="chart-bp"></canvas></div>
+      </div>
+      <div class="panel">
+        <p class="panel__title">Andamento battiti</p>
+        <div class="chart-wrap"><canvas id="chart-hr"></canvas></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FAB -->
+  <button class="fab" id="fab-add" aria-label="Aggiungi misurazione">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+  </button>
+
+  <!-- Bottom nav -->
+  <nav class="bottomnav">
+    <button class="bottomnav__btn is-active" data-target="dashboard">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 11.5L12 4l8 7.5M6 10v9h12v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="bottomnav__btn" data-target="calendar">
+      <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M4 9.5h16M8 3v3M16 3v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Calendario</span>
+    </button>
+    <button class="bottomnav__btn" data-target="heart">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 20s-7-4.35-9.5-8.8C.7 8 2 4.5 5.4 3.7 8 3.1 10.4 4.6 12 7c1.6-2.4 4-3.9 6.6-3.3C22 4.5 23.3 8 21.5 11.2 19 15.65 12 20 12 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>Battiti</span>
+    </button>
+    <button class="bottomnav__btn" data-target="charts">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 19h16M7 19v-5m5 5V7m5 12v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Grafici</span>
+    </button>
+  </nav>
+
+  <!-- Modal: nuova misurazione -->
+  <div class="modal-overlay" id="modal-add" hidden>
+    <div class="modal">
+      <div class="modal__head">
+        <h2>Nuova misurazione</h2>
+        <button class="iconbtn" id="modal-add-close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <form id="form-add">
+        <div class="field-row">
+          <label class="field">
+            <span>Sistolica</span>
+            <input type="number" id="input-sys" inputmode="numeric" placeholder="120" required min="40" max="300">
+            <span class="field__suffix">mmHg</span>
+          </label>
+          <label class="field">
+            <span>Diastolica</span>
+            <input type="number" id="input-dia" inputmode="numeric" placeholder="80" required min="20" max="200">
+            <span class="field__suffix">mmHg</span>
+          </label>
+        </div>
+        <label class="field">
+          <span>Battiti cardiaci</span>
+          <input type="number" id="input-hr" inputmode="numeric" placeholder="72" required min="20" max="250">
+          <span class="field__suffix">bpm</span>
+        </label>
+        <label class="field">
+          <span>Data e ora</span>
+          <input type="datetime-local" id="input-datetime" required>
+        </label>
+        <label class="field">
+          <span>Note (opzionale)</span>
+          <input type="text" id="input-notes" placeholder="a riposo, dopo caffè, post attività...">
+        </label>
+        <button type="submit" class="btn-primary">Salva misurazione</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: esporta PDF -->
+  <div class="modal-overlay" id="modal-export" hidden>
+    <div class="modal">
+      <div class="modal__head">
+        <h2>Esporta report PDF</h2>
+        <button class="iconbtn" id="modal-export-close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="modal__hint">Scegli il periodo da includere nel report da consegnare al medico.</p>
+      <div class="segmented" id="export-range-toggle">
+        <button class="segmented__btn is-active" data-range="30">Ultimo mese</button>
+        <button class="segmented__btn" data-range="90">Ultimi 3 mesi</button>
+        <button class="segmented__btn" data-range="all">Tutto lo storico</button>
+      </div>
+      <button class="btn-primary" id="btn-generate-pdf">Genera e scarica PDF</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" hidden></div>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
